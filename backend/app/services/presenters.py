@@ -111,7 +111,7 @@ def company_detail(
     company: Company,
     industry: Industry | None,
     city: City | None,
-    jobs: list[Job],
+    jobs: list[tuple[Job, City]],
     *,
     include_owner: bool = False,
     owner_email: str | None = None,
@@ -130,7 +130,7 @@ def company_detail(
         "status": company.status,
         "created_at": iso_hk(company.created_at),
         "updated_at": iso_hk(company.updated_at),
-        "jobs": [job_summary(job, company, city) for job in jobs],
+        "jobs": [job_summary(job, company, job_city) for job, job_city in jobs],
     }
     if include_owner:
         data["owner_user_id"] = company.owner_user_id
@@ -161,6 +161,7 @@ def job_detail(
     company: Company,
     city: City | None,
     industry: Industry | None,
+    company_city: City | None,
 ) -> dict[str, Any]:
     return {
         "id": job.id,
@@ -187,7 +188,7 @@ def job_detail(
             "industry_id": company.industry_id,
             "industry_name": industry.name if industry else None,
             "city_id": company.city_id,
-            "city_name": city.name if city else None,
+            "city_name": company_city.name if company_city else None,
             "size_code": company.size_code,
             "website": company.website,
             "description": company.description,

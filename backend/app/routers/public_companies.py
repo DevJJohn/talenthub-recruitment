@@ -79,11 +79,11 @@ def get_company(
     city = db.get(City, company.city_id)
     jobs = (
         db.execute(
-            select(Job)
+            select(Job, City)
+            .join(City, City.id == Job.city_id)
             .where(Job.company_id == company.id, Job.status == "PUBLISHED")
             .order_by(Job.published_at.desc().nullslast(), Job.id.desc())
         )
-        .scalars()
         .all()
     )
     owner_email = None

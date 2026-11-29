@@ -81,11 +81,11 @@ def get_company(
     city = db.get(City, company.city_id)
     jobs = (
         db.execute(
-            select(Job)
+            select(Job, City)
+            .join(City, City.id == Job.city_id)
             .where(Job.company_id == company.id)
             .order_by(Job.created_at.desc(), Job.id.desc())
         )
-        .scalars()
         .all()
     )
     owner = db.get(UserAccount, company.owner_user_id)
@@ -143,11 +143,11 @@ def update_company(
     owner = db.get(UserAccount, company.owner_user_id)
     jobs = (
         db.execute(
-            select(Job)
+            select(Job, City)
+            .join(City, City.id == Job.city_id)
             .where(Job.company_id == company.id)
             .order_by(Job.created_at.desc(), Job.id.desc())
         )
-        .scalars()
         .all()
     )
     return ok(

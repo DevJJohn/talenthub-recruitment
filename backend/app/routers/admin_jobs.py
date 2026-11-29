@@ -27,7 +27,8 @@ def _detail(db: Session, job: Job) -> dict:
     industry = db.get(Industry, company.industry_id) if company else None
     if company is None:
         raise not_found("Job company not found")
-    return job_detail(job, company, city, industry)
+    company_city = db.get(City, company.city_id)
+    return job_detail(job, company, city, industry, company_city)
 
 
 @router.get("")

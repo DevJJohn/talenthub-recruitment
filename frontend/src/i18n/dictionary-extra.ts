@@ -4,6 +4,21 @@ type Pattern = (typeof enPatterns)[number]
 
 /** Additional UI copy, kept separate to make review and extension easy. */
 export const enExtra: Record<string, string> = {
+  "尚未查看或已查看但未审核": "Unread or viewed, awaiting review",
+  "企业已停用，职位暂不公开": "Company disabled; roles are not publicly visible",
+  "所在地未设置": "Location not set",
+  "投递详情与当前选择不一致，请重试": "Application details do not match the selection. Please retry.",
+  "修改密码": "Change password",
+  "确认修改": "Confirm change",
+  "密码修改后需要重新登录。": "You will need to sign in again after changing your password.",
+  "密码修改成功，请重新登录": "Password changed. Please sign in again.",
+  "原密码": "Current password",
+  "请输入原密码": "Enter your current password",
+  "新密码": "New password",
+  "请输入新密码": "Enter a new password",
+  "新密码不能与原密码相同": "New password must differ from the current password",
+  "确认新密码": "Confirm new password",
+  "请再次输入新密码": "Enter the new password again",
   '晚上好': 'Good evening',
   '早上好': 'Good morning',
   '下午好': 'Good afternoon',

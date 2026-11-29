@@ -244,7 +244,7 @@ export function JobDetailPage() {
             </div>
             <p>{job.company.description || '这家企业还没有填写简介。'}</p>
             <div className="company-side-meta">
-              <span><EnvironmentOutlined /> {job.city_name}</span>
+              <span><EnvironmentOutlined /> {job.company.city_name || '所在地未设置'}</span>
               <span><TeamOutlined /> {COMPANY_SIZE_LABELS[job.company.size_code]}</span>
             </div>
             {job.company.website && (

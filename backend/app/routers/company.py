@@ -24,17 +24,19 @@ router = APIRouter(prefix="/company", tags=["company"])
 company_user = require_roles("COMPANY")
 
 
-def _company_detail(db: Session, company: Company, jobs: list[Job] | None = None) -> dict:
+def _company_detail(
+    db: Session, company: Company, jobs: list[tuple[Job, City]] | None = None
+) -> dict:
     industry = db.get(Industry, company.industry_id)
     city = db.get(City, company.city_id)
     if jobs is None:
         jobs = (
             db.execute(
-                select(Job)
+                select(Job, City)
+                .join(City, City.id == Job.city_id)
                 .where(Job.company_id == company.id)
                 .order_by(Job.created_at.desc(), Job.id.desc())
             )
-            .scalars()
             .all()
         )
     return company_detail(company, industry, city, jobs)

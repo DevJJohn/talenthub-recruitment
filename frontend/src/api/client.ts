@@ -21,6 +21,7 @@ export class ApiError extends Error {
 
 const API_MESSAGE_ZH: Record<string, string> = {
   'Invalid account or password': '账号或密码错误',
+  'Old password is incorrect': '原密码不正确',
   'Account is disabled': '账号已被禁用，请联系管理员',
   'Job not found': '职位不存在或已不可见',
   'Company not found': '企业不存在或已停用',
@@ -76,8 +77,9 @@ http.interceptors.response.use(
 
     if (status === 401) {
       const url = error.config?.url || ''
-      const isLoginAttempt = url.includes('/auth/login') || url.includes('/auth/register')
-      if (!isLoginAttempt) {
+      const isCredentialAttempt = url.includes('/auth/login') || url.includes('/auth/register') ||
+        (url.includes('/auth/password') && payload?.message === 'Old password is incorrect')
+      if (!isCredentialAttempt) {
         clearStoredAuth()
         window.dispatchEvent(new Event('auth:unauthorized'))
         // ProtectedRoute redirects when the auth state becomes empty. A hard
