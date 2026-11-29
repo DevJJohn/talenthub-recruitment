@@ -97,7 +97,8 @@ def get_job(
 
     city = db.get(City, job.city_id)
     industry = db.get(Industry, company.industry_id)
-    data = job_detail(job, company, city, industry)
+    company_city = db.get(City, company.city_id)
+    data = job_detail(job, company, city, industry, company_city)
 
     application = None
     if auth is not None and auth.user.role == "SEEKER":

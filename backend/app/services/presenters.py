@@ -161,6 +161,7 @@ def job_detail(
     company: Company,
     city: City | None,
     industry: Industry | None,
+    company_city: City | None,
 ) -> dict[str, Any]:
     return {
         "id": job.id,
@@ -187,7 +188,7 @@ def job_detail(
             "industry_id": company.industry_id,
             "industry_name": industry.name if industry else None,
             "city_id": company.city_id,
-            "city_name": city.name if city else None,
+            "city_name": company_city.name if company_city else None,
             "size_code": company.size_code,
             "website": company.website,
             "description": company.description,

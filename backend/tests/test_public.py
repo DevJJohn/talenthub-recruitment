@@ -211,6 +211,23 @@ def test_company_and_job_details_include_related_data(client, company_account, j
     assert after["application_status"] == "SUBMITTED"
 
 
+def test_cross_city_company_and_job_details(client, company_account):
+    job = create_published_job(
+        client, company_account.token, "Cross City Job", city_id=2
+    )
+    response = client.get(f"/api/jobs/{job['id']}")
+    assert response.status_code == 200, response.text
+    detail = response.json()["data"]
+    assert detail["city_id"] == 2
+    assert detail["city_name"] == "深圳"
+    assert detail["company"]["city_id"] == 1
+    assert detail["company"]["city_name"] == "香港"
+
+    company = client.get(f"/api/companies/{company_account.company_id}").json()["data"]
+    assert company["city_name"] == "香港"
+    assert next(item for item in company["jobs"] if item["id"] == job["id"])["city_name"] == "深圳"
+
+
 def test_company_name_unique_within_city_only(client, company_account, make_company):
     register(client, "COMPANY", email="dup-company@test.local")
     token = login(client, "dup-company@test.local")

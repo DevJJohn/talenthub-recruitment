@@ -59,7 +59,7 @@ export function CompanyDashboardPage() {
         companyApi.jobs({ status: 'PUBLISHED', page: 1, page_size: 1 }),
         companyApi.jobs({ page: 1, page_size: 4 }),
         companyApi.applications({ page: 1, page_size: 5 }),
-        companyApi.applications({ status: 'VIEWED', page: 1, page_size: 3 }),
+        companyApi.applications({ pending: true, page: 1, page_size: 3 }),
         notificationApi.unreadCount(),
         notificationApi.list({ page: 1, page_size: 4 }),
       ])
@@ -117,7 +117,8 @@ export function CompanyDashboardPage() {
 
   const data: CompanyDashboardData = snapshot
   const company = snapshot.company
-  const hasPublicJobs = company.jobs.some((job) => job.status === 'PUBLISHED')
+  const publicOpenJobCount = company.status === 'ACTIVE' ? data.publishedJobs.total : 0
+  const hasPublicJobs = company.status === 'ACTIVE' && company.jobs.some((job) => job.status === 'PUBLISHED')
 
   return (
     <div className="dashboard-page">
@@ -156,9 +157,9 @@ export function CompanyDashboardPage() {
         <StatCard
           tone="indigo"
           icon={<ProjectOutlined />}
-          label="在招职位"
-          value={data.publishedJobs.total}
-          hint={`全部职位 ${data.allJobs.total} 个`}
+          label="公开在招职位"
+          value={publicOpenJobCount}
+          hint={company.status === 'ACTIVE' ? `全部职位 ${data.allJobs.total} 个` : '企业已停用，职位暂不公开'}
         />
         <StatCard
           tone="cyan"
@@ -172,7 +173,7 @@ export function CompanyDashboardPage() {
           icon={<EyeOutlined />}
           label="待审核投递"
           value={data.pending.total}
-          hint="已查看但尚未给出结果"
+          hint="尚未查看或已查看但未审核"
         />
         <StatCard
           tone="rose"
@@ -199,7 +200,7 @@ export function CompanyDashboardPage() {
               <div className="list-stack">
                 {data.applications.items.map((application) => (
                   <Link
-                    to="/company/applications"
+                    to={`/company/applications/${application.id}`}
                     className={`application-row ${application.unread ? 'unread' : ''}`}
                     key={application.id}
                   >
@@ -265,7 +266,7 @@ export function CompanyDashboardPage() {
             <div className="account-info-list compact">
               <div><span>所在城市</span><strong>{company.city_name || '未设置'}</strong></div>
               <div><span>团队规模</span><strong>{COMPANY_SIZE_LABELS[company.size_code]}</strong></div>
-              <div><span>在招职位</span><strong>{data.publishedJobs.total} 个</strong></div>
+              <div><span>公开在招职位</span><strong>{publicOpenJobCount} 个</strong></div>
             </div>
             <Button block onClick={() => navigate('/company/profile')}>编辑企业资料</Button>
           </section>

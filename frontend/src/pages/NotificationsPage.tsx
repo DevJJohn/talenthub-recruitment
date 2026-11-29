@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { App, Button, Pagination, Segmented, Switch } from 'antd'
 import {
   BellOutlined,
@@ -34,6 +34,14 @@ export function NotificationsPage() {
     [unreadOnly, page],
   )
 
+  const unreadState = useAsyncData(() => notificationApi.unreadCount(), [])
+  const reloadUnread = unreadState.reload
+
+  useEffect(() => {
+    window.addEventListener('notifications:changed', reloadUnread)
+    return () => window.removeEventListener('notifications:changed', reloadUnread)
+  }, [reloadUnread])
+
   const notifyChanged = () => {
     window.dispatchEvent(new Event('notifications:changed'))
   }
@@ -42,6 +50,7 @@ export function NotificationsPage() {
     if (notification.is_read) return
     try {
       await notificationApi.markRead(notification.id)
+      if (unreadOnly) setPage(1)
       state.reload()
       notifyChanged()
     } catch (error) {
@@ -60,6 +69,7 @@ export function NotificationsPage() {
     setMarkingAll(true)
     try {
       const result = await notificationApi.markAllRead()
+      setPage(1)
       message.success(result.updated > 0 ? `已将 ${result.updated} 条通知标为已读` : '没有未读通知')
       state.reload()
       notifyChanged()
@@ -83,7 +93,7 @@ export function NotificationsPage() {
             icon={<CheckCircleOutlined />}
             loading={markingAll}
             onClick={markAll}
-            disabled={!items.some((item) => !item.is_read)}
+            disabled={markingAll || (unreadState.loading && !unreadState.data) || unreadState.data?.unread === 0}
           >
             全部标为已读
           </Button>
@@ -197,7 +207,7 @@ export function NotificationsPage() {
           }
           action={
             unreadOnly ? (
-              <Button onClick={() => setUnreadOnly(false)}>查看全部通知</Button>
+              <Button onClick={() => { setUnreadOnly(false); setPage(1) }}>查看全部通知</Button>
             ) : user?.role === 'SEEKER' ? (
               <Button type="primary" onClick={() => navigate('/jobs')}>去发现职位</Button>
             ) : (

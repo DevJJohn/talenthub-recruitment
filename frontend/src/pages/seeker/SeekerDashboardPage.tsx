@@ -178,7 +178,7 @@ export function SeekerDashboardPage() {
               <div className="list-stack">
                 {data.recentApplications.items.map((application) => (
                   <Link
-                    to="/seeker/applications"
+                    to={`/seeker/applications/${application.id}`}
                     className="application-row"
                     key={application.id}
                   >

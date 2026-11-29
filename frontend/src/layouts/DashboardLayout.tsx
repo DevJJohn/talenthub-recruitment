@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { App, Avatar, Button, Drawer, Dropdown, type MenuProps } from 'antd'
+import { App, Avatar, Button, Drawer, Dropdown, Form, Input, Modal, type MenuProps } from 'antd'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -8,6 +8,7 @@ import {
   FileTextOutlined,
   HomeOutlined,
   IdcardOutlined,
+  KeyOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   ProjectOutlined,
@@ -20,6 +21,7 @@ import {
 import dayjs from 'dayjs'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
+import { authApi } from '@/api/auth'
 import { Logo } from '@/components/Logo'
 import { LanguageToggle } from '@/components/LanguageToggle'
 import { NotificationBell } from '@/components/NotificationBell'
@@ -29,6 +31,12 @@ import {
   USER_ROLE_LABELS,
 } from '@/utils/constants'
 import { getInitial } from '@/utils/format'
+
+interface PasswordValues {
+  oldPassword: string
+  newPassword: string
+  confirmPassword: string
+}
 
 interface NavItem {
   key: string
@@ -80,6 +88,9 @@ export function DashboardLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [passwordForm] = Form.useForm<PasswordValues>()
 
   const role = user?.role ?? 'SEEKER'
   const basePath = roleHomePath(role)
@@ -99,6 +110,34 @@ export function DashboardLayout() {
     navigate('/login')
   }
 
+  const openPassword = () => {
+    passwordForm.resetFields()
+    setPasswordOpen(true)
+  }
+
+  const closePassword = () => {
+    if (changingPassword) return
+    setPasswordOpen(false)
+    passwordForm.resetFields()
+  }
+
+  const changePassword = async (values: PasswordValues) => {
+    if (changingPassword) return
+    setChangingPassword(true)
+    try {
+      await authApi.changePassword(values.oldPassword, values.newPassword)
+      setPasswordOpen(false)
+      passwordForm.resetFields()
+      await logout()
+      message.success('密码修改成功，请重新登录')
+      navigate('/login', { replace: true })
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '修改密码失败')
+    } finally {
+      setChangingPassword(false)
+    }
+  }
+
   const userMenu: MenuProps['items'] = [
     {
       key: 'workspace',
@@ -111,6 +150,12 @@ export function DashboardLayout() {
       label: '通知中心',
       icon: <BellOutlined />,
       onClick: () => navigate(notificationsPath(role)),
+    },
+    {
+      key: 'password',
+      label: '修改密码',
+      icon: <KeyOutlined />,
+      onClick: openPassword,
     },
     { type: 'divider' },
     {
@@ -226,6 +271,80 @@ export function DashboardLayout() {
           </button>
         </div>
       </Drawer>
+
+      <Modal
+        open={passwordOpen}
+        title="修改密码"
+        onOk={() => passwordForm.submit()}
+        onCancel={closePassword}
+        okText="确认修改"
+        cancelText="取消"
+        confirmLoading={changingPassword}
+        closable={!changingPassword}
+        maskClosable={!changingPassword}
+        keyboard={!changingPassword}
+        cancelButtonProps={{ disabled: changingPassword }}
+        forceRender
+      >
+        <p className="muted">密码修改后需要重新登录。</p>
+        <Form
+          form={passwordForm}
+          layout="vertical"
+          requiredMark={false}
+          onFinish={changePassword}
+          disabled={changingPassword}
+        >
+          <Form.Item
+            name="oldPassword"
+            label="原密码"
+            rules={[{ required: true, message: '请输入原密码' }]}
+          >
+            <Input.Password autoComplete="current-password" />
+          </Form.Item>
+          <Form.Item
+            name="newPassword"
+            label="新密码"
+            dependencies={['oldPassword']}
+            rules={[
+              { required: true, message: '请输入新密码' },
+              ({ getFieldValue }) => ({
+                validator(_, value: string) {
+                  if (!value) return Promise.resolve()
+                  if (value.length < 8) return Promise.reject(new Error('密码至少 8 位'))
+                  if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) {
+                    return Promise.reject(new Error('密码需同时包含字母和数字'))
+                  }
+                  if (new TextEncoder().encode(value).length > 72) {
+                    return Promise.reject(new Error('密码过长，请控制在 72 字节以内'))
+                  }
+                  if (value === getFieldValue('oldPassword')) {
+                    return Promise.reject(new Error('新密码不能与原密码相同'))
+                  }
+                  return Promise.resolve()
+                },
+              }),
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label="确认新密码"
+            dependencies={['newPassword']}
+            rules={[
+              { required: true, message: '请再次输入新密码' },
+              ({ getFieldValue }) => ({
+                validator(_, value: string) {
+                  if (!value || value === getFieldValue('newPassword')) return Promise.resolve()
+                  return Promise.reject(new Error('两次输入的新密码不一致'))
+                },
+              }),
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   )
 }

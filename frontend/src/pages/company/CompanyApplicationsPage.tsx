@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   App,
   Button,
@@ -67,6 +67,12 @@ export function CompanyApplicationsPage() {
   const [reviewNote, setReviewNote] = useState('')
   const [reviewOpen, setReviewOpen] = useState(false)
   const [reviewing, setReviewing] = useState(false)
+  const detailRequest = useRef(0)
+  const selectedIdRef = useRef<number | null>(routeApplicationId)
+  const reviewTarget = useRef<number | null>(null)
+  const reviewInFlight = useRef(false)
+  const mounted = useRef(true)
+  const appliedRoute = useRef<number | null | undefined>(undefined)
 
   const jobsState = useAsyncData(() => companyApi.jobs({ page: 1, page_size: 50 }), [])
   const state = useAsyncData(
@@ -110,74 +116,129 @@ export function CompanyApplicationsPage() {
     setSearchParams(next, { replace: true })
   }
 
+  const clearDetail = useCallback(() => {
+    detailRequest.current += 1
+    selectedIdRef.current = null
+    reviewTarget.current = null
+    setSelectedId(null)
+    setDetail(null)
+    setDetailError(null)
+    setDetailLoading(false)
+    setReviewOpen(false)
+    setReviewNote('')
+  }, [])
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      appliedRoute.current = undefined
+      detailRequest.current += 1
+    }
+  }, [])
+
   const loadDetail = useCallback(
     async (id: number) => {
+      if (reviewInFlight.current) return
+      const requestId = ++detailRequest.current
+      selectedIdRef.current = id
+      reviewTarget.current = null
       setSelectedId(id)
       setDetail(null)
       setDetailError(null)
       setDetailLoading(true)
+      setReviewOpen(false)
+      setReviewNote('')
       try {
         const data = await companyApi.application(id)
-        setDetail(data)
+        if (!mounted.current) return
+        // Opening an application may change its read state, even for an older request.
         state.reload()
         window.dispatchEvent(new Event('notifications:changed'))
+        if (requestId !== detailRequest.current || selectedIdRef.current !== id) return
+        if (data.id !== id) throw new Error('投递详情与当前选择不一致，请重试')
+        setDetail(data)
       } catch (error) {
+        if (!mounted.current || requestId !== detailRequest.current) return
         const text = error instanceof Error ? error.message : '加载投递详情失败'
         setDetailError(text)
         message.error(text)
       } finally {
-        setDetailLoading(false)
+        if (mounted.current && requestId === detailRequest.current) setDetailLoading(false)
       }
     },
     [message, state.reload],
   )
 
-  // Notification links use /company/applications/:id; open that application
-  // directly so the notification jump works even when it is not on page 1.
+  // Keep deep links and browser navigation consistent with the selected drawer.
   useEffect(() => {
-    if (routeApplicationId === null) return
+    if (reviewing || appliedRoute.current === routeApplicationId) return
+    appliedRoute.current = routeApplicationId
+    if (routeApplicationId === null) {
+      clearDetail()
+      return
+    }
     void loadDetail(routeApplicationId)
-  }, [routeApplicationId, loadDetail])
+  }, [routeApplicationId, loadDetail, clearDetail, reviewing])
 
   const openDetail = (application: CompanyApplicationItem) => {
-    void loadDetail(application.id)
+    if (reviewInFlight.current) return
+    if (routeApplicationId === application.id) {
+      void loadDetail(application.id)
+      return
+    }
+    detailRequest.current += 1
+    selectedIdRef.current = application.id
+    reviewTarget.current = null
+    setSelectedId(application.id)
+    setDetail(null)
+    setDetailError(null)
+    setDetailLoading(true)
+    setReviewOpen(false)
+    const query = searchParams.toString()
+    navigate(`/company/applications/${application.id}${query ? `?${query}` : ''}`)
   }
 
   const closeDrawer = () => {
-    setSelectedId(null)
-    setDetail(null)
-    setDetailError(null)
-    setReviewOpen(false)
-    setReviewNote('')
-    // Drop the /:id part so refreshing or sharing no longer re-opens a drawer.
+    if (reviewInFlight.current) return
+    clearDetail()
     if (routeApplicationId !== null) {
-      navigate('/company/applications', { replace: true })
+      const query = searchParams.toString()
+      navigate(`/company/applications${query ? `?${query}` : ''}`, { replace: true })
     }
   }
 
   const openReview = (decision: 'PASSED' | 'REJECTED') => {
+    if (reviewInFlight.current || !detail || detail.id !== selectedIdRef.current || detail.status !== 'VIEWED') return
+    reviewTarget.current = detail.id
     setReviewDecision(decision)
     setReviewNote('')
     setReviewOpen(true)
   }
 
   const submitReview = async () => {
-    if (!detail) return
+    const id = reviewTarget.current
+    if (reviewInFlight.current || id === null || !detail || detail.id !== id || selectedIdRef.current !== id) return
+    reviewInFlight.current = true
     setReviewing(true)
     try {
-      const updated = await companyApi.reviewApplication(detail.id, {
+      const updated = await companyApi.reviewApplication(id, {
         status: reviewDecision,
         review_note: reviewNote.trim() || null,
       })
-      setDetail(updated)
+      if (!mounted.current) return
+      if (updated.id !== id) throw new Error('投递详情与当前选择不一致，请重试')
+      if (selectedIdRef.current === id) setDetail(updated)
+      reviewTarget.current = null
       setReviewOpen(false)
       state.reload()
       window.dispatchEvent(new Event('notifications:changed'))
       message.success(reviewDecision === 'PASSED' ? '已标记为初筛通过' : '已标记为初筛不通过')
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '提交审核结果失败')
+      if (mounted.current) message.error(error instanceof Error ? error.message : '提交审核结果失败')
     } finally {
-      setReviewing(false)
+      reviewInFlight.current = false
+      if (mounted.current) setReviewing(false)
     }
   }
 
@@ -247,6 +308,7 @@ export function CompanyApplicationsPage() {
                 type="button"
                 className={`application-card company-application-card ${application.unread ? 'unread' : ''}`}
                 key={application.id}
+                disabled={reviewing}
                 onClick={() => openDetail(application)}
               >
                 <span className="candidate-mark large">{Array.from(application.seeker_name)[0]}</span>
@@ -292,6 +354,9 @@ export function CompanyApplicationsPage() {
       <Drawer
         open={selectedId !== null}
         onClose={closeDrawer}
+        closable={!reviewing}
+        maskClosable={!reviewing}
+        keyboard={!reviewing}
         width={760}
         title="投递详情"
         className="detail-drawer application-drawer"
@@ -306,7 +371,7 @@ export function CompanyApplicationsPage() {
               if (selectedId !== null) void loadDetail(selectedId)
             }}
           />
-        ) : detail ? (
+        ) : detail && detail.id === selectedId ? (
           <div className="drawer-detail">
             <div className="drawer-detail-head candidate-head">
               <div className="candidate-head-main">
@@ -468,7 +533,7 @@ export function CompanyApplicationsPage() {
 
             <div className="drawer-actions">
               <span className="muted small-text">投递于 {fromNow(detail.applied_at)}</span>
-              <Button onClick={closeDrawer}>关闭</Button>
+              <Button disabled={reviewing} onClick={closeDrawer}>关闭</Button>
             </div>
           </div>
         ) : null}
@@ -477,7 +542,15 @@ export function CompanyApplicationsPage() {
       <Modal
         open={reviewOpen}
         title={reviewDecision === 'PASSED' ? '确认初筛通过' : '确认初筛不通过'}
-        onCancel={() => setReviewOpen(false)}
+        onCancel={() => {
+          if (reviewInFlight.current) return
+          reviewTarget.current = null
+          setReviewOpen(false)
+        }}
+        closable={!reviewing}
+        maskClosable={!reviewing}
+        keyboard={!reviewing}
+        cancelButtonProps={{ disabled: reviewing }}
         onOk={submitReview}
         okText={reviewDecision === 'PASSED' ? '确认通过' : '确认不通过'}
         cancelText="取消"
